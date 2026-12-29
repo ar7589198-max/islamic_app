@@ -25,14 +25,22 @@ jobs:
           flutter-version: '3.29.2'
           channel: 'stable'
 
-      - name: Generate Android project & fix Kotlin + Internet
+      - name: Generate Android project & patch configs
         run: |
           flutter create --platforms=android --project-name=islamic_app .
+
+          if [ -f android/app/build.gradle.kts ]; then
+            sed -i 's/ndkVersion = flutter.ndkVersion/ndkVersion = "27.0.12077973"/' android/app/build.gradle.kts
+          else
+            sed -i 's/ndkVersion flutter.ndkVersion/ndkVersion "27.0.12077973"/' android/app/build.gradle
+          fi
+
           if [ -f android/settings.gradle.kts ]; then
             sed -i 's/id("org.jetbrains.kotlin.android") version "[^"]*"/id("org.jetbrains.kotlin.android") version "2.1.0"/' android/settings.gradle.kts
           else
             sed -i 's/id "org.jetbrains.kotlin.android" version "[^"]*"/id "org.jetbrains.kotlin.android" version "2.1.0"/' android/settings.gradle
           fi
+
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/><application|' android/app/src/main/AndroidManifest.xml
 
       - name: Get dependencies
