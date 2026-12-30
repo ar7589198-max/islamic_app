@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'surah_detail_page.dart';
+import 'package:audioplayers/audioplayers.dart';
 
 class QuranTab extends StatefulWidget {
   const QuranTab({super.key});
@@ -135,6 +135,209 @@ class _QuranTabState extends State<QuranTab> {
                     ),
                   ],
                 ),
+    );
+  }
+}
+
+class SurahDetailPage extends StatefulWidget {
+  final int surahNumber;
+  final String surahName;
+  final String arabicName;
+  const SurahDetailPage({
+    super.key,
+    required this.surahNumber,
+    required this.surahName,
+    required this.arabicName,
+  });
+  @override
+  State<SurahDetailPage> createState() => _SurahDetailPageState();
+}
+
+class _SurahDetailPageState extends State<SurahDetailPage> {
+  static const _gold = Color(0xFFD4AF37);
+  final AudioPlayer _player = AudioPlayer();
+  bool _loading = true;
+  bool _playing = false;
+  String _error = '';
+  List<dynamic> _arabicAyahs = [];
+  List<dynamic> _indoAyahs = [];
+
+  String get _audioUrl =>
+      'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${widget.surahNumber}.mp3';
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVerses();
+    _player.onPlayerStateChanged.listen((state) {
+      if (mounted) setState(() => _playing = state == PlayerState.playing);
+    });
+    _player.onPlayerComplete.listen((_) {
+      if (mounted) setState(() => _playing = false);
+    });
+  }
+
+  @override
+  void dispose() {
+    _player.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadVerses() async {
+    setState(() {
+      _loading = true;
+      _error = '';
+    });
+    try {
+      final res = await http.get(Uri.parse(
+          'https://api.alquran.cloud/v1/surah/${widget.surahNumber}/editions/quran-uthmani,id.indonesian'));
+      final data = jsonDecode(res.body);
+      if (res.statusCode == 200 && data['status'] == 'OK') {
+        final editions = data['data'] as List;
+        setState(() {
+          _arabicAyahs = editions[0]['ayahs'] ?? [];
+          _indoAyahs = editions[1]['ayahs'] ?? [];
+          _loading = false;
+        });
+      } else {
+        setState(() {
+          _error = 'Gagal memuat ayat';
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      setState(() {
+        _error = 'Tidak ada koneksi internet';
+        _loading = false;
+      });
+    }
+  }
+
+  Future<void> _toggleAudio() async {
+    try {
+      if (_playing) {
+        await _player.pause();
+      } else {
+        if (_player.state == PlayerState.paused) {
+          await _player.resume();
+        } else {
+          await _player.play(UrlSource(_audioUrl));
+        }
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Gagal memutar audio')),
+        );
+      }
+    }
+  }
+
+  Future<void> _stopAudio() async {
+    await _player.stop();
+    if (mounted) setState(() => _playing = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF081C15),
+      appBar: AppBar(
+        backgroundColor: const Color(0xFF0B2B26),
+        title: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(widget.surahName, style: const TextStyle(fontSize: 16, color: Colors.white)),
+            Text(widget.arabicName, style: const TextStyle(fontSize: 12, color: _gold)),
+          ],
+        ),
+      ),
+      body: Column(
+        children: [
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B2B26),
+              border: Border(bottom: BorderSide(color: _gold.withOpacity(0.3))),
+            ),
+            child: Row(
+              children: [
+                const Icon(Icons.graphic_eq, color: _gold),
+                const SizedBox(width: 8),
+                const Expanded(
+                  child: Text('Murattal Syaikh Mishary Alafasy',
+                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                ),
+                IconButton(
+                  icon: Icon(_playing ? Icons.pause_circle : Icons.play_circle, color: _gold, size: 36),
+                  onPressed: _toggleAudio,
+                ),
+                IconButton(
+                  icon: const Icon(Icons.stop_circle, color: Colors.white54, size: 32),
+                  onPressed: _stopAudio,
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: _loading
+                ? const Center(child: CircularProgressIndicator(color: _gold))
+                : _error.isNotEmpty
+                    ? Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Text(_error, style: const TextStyle(color: Colors.redAccent)),
+                            const SizedBox(height: 12),
+                            FilledButton(onPressed: _loadVerses, child: const Text('Coba Lagi')),
+                          ],
+                        ),
+                      )
+                    : ListView.builder(
+                        padding: const EdgeInsets.all(16),
+                        itemCount: _arabicAyahs.length,
+                        itemBuilder: (_, i) {
+                          final ar = _arabicAyahs[i];
+                          final idn = i < _indoAyahs.length ? _indoAyahs[i] : null;
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 14),
+                            padding: const EdgeInsets.all(14),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(14),
+                              color: Colors.white.withOpacity(0.04),
+                              border: Border.all(color: _gold.withOpacity(0.2)),
+                            ),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                CircleAvatar(
+                                  radius: 14,
+                                  backgroundColor: _gold.withOpacity(0.2),
+                                  child: Text('${ar['numberInSurah']}', style: const TextStyle(color: _gold, fontSize: 11)),
+                                ),
+                                const SizedBox(height: 10),
+                                Directionality(
+                                  textDirection: TextDirection.rtl,
+                                  child: Text(
+                                    ar['text'] ?? '',
+                                    textAlign: TextAlign.right,
+                                    style: const TextStyle(color: Colors.white, fontSize: 22, height: 1.8),
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                if (idn != null)
+                                  Text(
+                                    idn['text'] ?? '',
+                                    style: const TextStyle(color: Colors.white60, fontSize: 13, height: 1.5),
+                                  ),
+                              ],
+                            ),
+                          );
+                        },
+                      ),
+          ),
+        ],
+      ),
     );
   }
 }
