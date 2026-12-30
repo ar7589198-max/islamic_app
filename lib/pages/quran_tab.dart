@@ -158,22 +158,35 @@ class _SurahDetailPageState extends State<SurahDetailPage> {
   final AudioPlayer _player = AudioPlayer();
   bool _loading = true;
   bool _playing = false;
+  bool _buffering = false;
   String _error = '';
   List<dynamic> _arabicAyahs = [];
   List<dynamic> _indoAyahs = [];
 
-  String get _audioUrl =>
-      'https://cdn.islamic.network/quran/audio-surah/128/ar.alafasy/${widget.surahNumber}.mp3';
+  // Server audio stabil (Mishary Alafasy) dari mp3quran.net
+  String get _audioUrl {
+    final num3 = widget.surahNumber.toString().padLeft(3, '0');
+    return 'https://server8.mp3quran.net/afs/$num3.mp3';
+  }
 
   @override
   void initState() {
     super.initState();
     _loadVerses();
     _player.onPlayerStateChanged.listen((state) {
-      if (mounted) setState(() => _playing = state == PlayerState.playing);
+      if (!mounted) return;
+      setState(() {
+        _playing = state == PlayerState.playing;
+        _buffering = state == PlayerState.buffering || state == PlayerState.loading;
+      });
     });
     _player.onPlayerComplete.listen((_) {
-      if (mounted) setState(() => _playing = false);
+      if (mounted) {
+        setState(() {
+          _playing = false;
+          _buffering = false;
+        });
+      }
     });
   }
 
@@ -221,13 +234,14 @@ class _SurahDetailPageState extends State<SurahDetailPage> {
         if (_player.state == PlayerState.paused) {
           await _player.resume();
         } else {
+          await _player.stop();
           await _player.play(UrlSource(_audioUrl));
         }
       }
-    } catch (_) {
+    } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal memutar audio')),
+          SnackBar(content: Text('Gagal memutar audio: $e')),
         );
       }
     }
@@ -235,7 +249,12 @@ class _SurahDetailPageState extends State<SurahDetailPage> {
 
   Future<void> _stopAudio() async {
     await _player.stop();
-    if (mounted) setState(() => _playing = false);
+    if (mounted) {
+      setState(() {
+        _playing = false;
+        _buffering = false;
+      });
+    }
   }
 
   @override
@@ -264,10 +283,27 @@ class _SurahDetailPageState extends State<SurahDetailPage> {
               children: [
                 const Icon(Icons.graphic_eq, color: _gold),
                 const SizedBox(width: 8),
-                const Expanded(
-                  child: Text('Murattal Syaikh Mishary Alafasy',
-                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text('Murattal Syaikh Mishary Alafasy',
+                          style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      if (_buffering)
+                        const Text('Memuat audio...',
+                            style: TextStyle(color: _gold, fontSize: 10)),
+                    ],
+                  ),
                 ),
+                if (_buffering)
+                  const Padding(
+                    padding: EdgeInsets.only(right: 8),
+                    child: SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: _gold),
+                    ),
+                  ),
                 IconButton(
                   icon: Icon(_playing ? Icons.pause_circle : Icons.play_circle, color: _gold, size: 36),
                   onPressed: _toggleAudio,
