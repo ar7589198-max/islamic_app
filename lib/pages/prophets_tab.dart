@@ -90,4 +90,4 @@ class ProphetsTab extends StatelessWidget {
       ),
     );
   }
-}.
+}
